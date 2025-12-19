@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaxiControl Pro - Reportes</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .airbnb-card { border-radius: 24px; box-shadow: 0 6px 16px rgba(0,0,0,0.12); }
+        .hidden { display: none; }
+    </style>
+</head>
+<body class="bg-gray-50 pb-24">
+
+    <header class="bg-white border-b px-6 py-4 sticky top-0 z-50">
+        <div class="flex justify-between items-center max-w-lg mx-auto">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-taxi text-yellow-500 text-2xl"></i>
+                <span class="font-extrabold text-xl tracking-tighter">TaxiControl</span>
+            </div>
+            <div id="statusReport" class="text-[10px] font-bold text-rose-500 uppercase tracking-widest hidden">Modo Reporte</div>
+        </div>
+    </header>
+
+    <main id="view-inicio" class="max-w-lg mx-auto p-4 space-y-6">
+        <section class="bg-white p-6 airbnb-card space-y-4">
+            <div class="grid grid-cols-2 gap-4">
+                <div class="bg-green-50 p-4 rounded-2xl text-center">
+                    <span class="block text-[9px] text-green-600 font-bold uppercase">Ingresos</span>
+                    <span id="totalIngresos" class="text-xl font-black text-green-700">S/ 0.00</span>
+                </div>
+                <div class="bg-red-50 p-4 rounded-2xl text-center">
+                    <span class="block text-[9px] text-red-600 font-bold uppercase">Gastos</span>
+                    <span id="totalGastos" class="text-xl font-black text-red-700">S/ 0.00</span>
+                </div>
+            </div>
+            <div class="bg-slate-900 p-4 rounded-2xl text-center">
+                <span id="gananciaNeta" class="text-2xl font-black text-yellow-400">S/ 0.00</span>
+            </div>
+        </section>
+
+        <section class="bg-white p-6 airbnb-card space-y-4">
+            <div class="flex gap-2">
+                <button onclick="tipoActual='ingreso'; toggleBtn()" id="bI" class="flex-1 py-3 rounded-xl font-bold text-xs bg-black text-white">INGRESO</button>
+                <button onclick="tipoActual='gasto'; toggleBtn()" id="bG" class="flex-1 py-3 rounded-xl font-bold text-xs bg-gray-100 text-gray-400">GASTO</button>
+            </div>
+            <input type="number" id="monto" placeholder="S/ 0.00" class="w-full p-4 bg-gray-50 border rounded-2xl text-center text-2xl font-black outline-none">
+            <input type="text" id="desc" placeholder="Descripción..." class="w-full p-3 bg-gray-50 border rounded-xl outline-none">
+            <button onclick="guardar()" class="w-full bg-yellow-400 font-black py-4 rounded-2xl uppercase text-sm tracking-widest">Guardar</button>
+        </section>
+
+        <div id="lista" class="space-y-2"></div>
+    </main>
+
+    <main id="view-reportes" class="max-w-lg mx-auto p-4 space-y-6 hidden">
+        <h2 class="font-black text-2xl">Mis Reportes</h2>
+        
+        <div class="bg-white p-6 airbnb-card space-y-4">
+            <p class="text-sm text-gray-500">Exporta todos tus registros del día a un formato profesional.</p>
+            
+            <div class="grid grid-cols-1 gap-3">
+                <button onclick="exportarExcel()" class="flex items-center justify-between bg-green-600 text-white p-4 rounded-2xl font-bold">
+                    <span>Exportar a Excel</span>
+                    <i class="fa-solid fa-file-excel text-xl"></i>
+                </button>
+                
+                <button onclick="exportarPDF()" class="flex items-center justify-between bg-red-500 text-white p-4 rounded-2xl font-bold">
+                    <span>Exportar a PDF</span>
+                    <i class="fa-solid fa-file-pdf text-xl"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="bg-white p-6 airbnb-card">
+            <h3 class="font-bold text-sm mb-4">Estadísticas Rápidas</h3>
+            <canvas id="myChart" class="w-full h-40"></canvas>
+            <p class="text-[10px] text-gray-400 mt-4 italic text-center text-center">* Los reportes se basan en la sesión actual.</p>
+        </div>
+    </main>
+
+    <nav class="fixed bottom-0 left-0 right-0 bg-white border-t py-3 px-12 flex justify-between items-center z-50 shadow-2xl">
+        <button onclick="navegar('inicio')" class="flex flex-col items-center text-black">
+            <i class="fa-solid fa-house text-xl"></i>
+            <span class="text-[9px] font-bold uppercase">Inicio</span>
+        </button>
+        <button onclick="navegar('reportes')" class="flex flex-col items-center text-gray-400">
+            <i class="fa-solid fa-chart-pie text-xl"></i>
+            <span class="text-[9px] font-bold uppercase">Reportes</span>
+        </button>
+    </nav>
+
+    <script>
+        let tipoActual = 'ingreso';
+        let datos = JSON.parse(localStorage.getItem('taxi_logs')) || [];
+
+        function navegar(vista) {
+            document.getElementById('view-inicio').classList.toggle('hidden', vista !== 'inicio');
+            document.getElementById('view-reportes').classList.toggle('hidden', vista !== 'reportes');
+            document.getElementById('statusReport').classList.toggle('hidden', vista !== 'reportes');
+            actualizarUI();
+        }
+
+        function toggleBtn() {
+            document.getElementById('bI').className = tipoActual === 'ingreso' ? "flex-1 py-3 rounded-xl font-bold text-xs bg-black text-white" : "flex-1 py-3 rounded-xl font-bold text-xs bg-gray-100 text-gray-400";
+            document.getElementById('bG').className = tipoActual === 'gasto' ? "flex-1 py-3 rounded-xl font-bold text-xs bg-black text-white" : "flex-1 py-3 rounded-xl font-bold text-xs bg-gray-100 text-gray-400";
+        }
+
+        function guardar() {
+            const m = parseFloat(document.getElementById('monto').value);
+            const d = document.getElementById('desc').value;
+            if(!m || !d) return alert("Completa los datos");
+
+            datos.unshift({
+                fecha: new Date().toLocaleDateString(),
+                hora: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}),
+                tipo: tipoActual,
+                monto: m,
+                descripcion: d
+            });
+
+            localStorage.setItem('taxi_logs', JSON.stringify(datos));
+            document.getElementById('monto').value = '';
+            document.getElementById('desc').value = '';
+            actualizarUI();
+        }
+
+        function actualizarUI() {
+            const lista = document.getElementById('lista');
+            let h = '', ti = 0, tg = 0;
+            
+            datos.forEach(r => {
+                if(r.tipo === 'ingreso') ti += r.monto; else tg += r.monto;
+                h += `
+                    <div class="bg-white p-4 rounded-2xl flex justify-between border border-gray-100">
+                        <div>
+                            <p class="font-bold text-sm">${r.descripcion}</p>
+                            <p class="text-[9px] text-gray-400 font-bold uppercase">${r.hora}</p>
+                        </div>
+                        <p class="font-black ${r.tipo==='ingreso'?'text-green-600':'text-red-500'}">
+                            ${r.tipo==='ingreso'?'+':'-'} S/ ${r.monto.toFixed(2)}
+                        </p>
+                    </div>`;
+            });
+
+            lista.innerHTML = h;
+            document.getElementById('totalIngresos').innerText = `S/ ${ti.toFixed(2)}`;
+            document.getElementById('totalGastos').innerText = `S/ ${tg.toFixed(2)}`;
+            document.getElementById('gananciaNeta').innerText = `S/ ${(ti - tg).toFixed(2)}`;
+        }
+
+        // --- FUNCIONES DE EXPORTACIÓN ---
+
+        function exportarExcel() {
+            if(datos.length === 0) return alert("No hay datos para exportar");
+            const ws = XLSX.utils.json_to_sheet(datos);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Taxi_Reporte");
+            XLSX.writeFile(wb, "Reporte_Taxi.xlsx");
+        }
+
+        function exportarPDF() {
+            if(datos.length === 0) return alert("No hay datos para exportar");
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            
+            doc.setFontSize(18);
+            doc.text("REPORTE DE JORNADA - TAXI", 14, 20);
+            
+            const tableData = datos.map(r => [r.fecha, r.hora, r.tipo.toUpperCase(), r.descripcion, `S/ ${r.monto.toFixed(2)}`]);
+            
+            doc.autoTable({
+                startY: 30,
+                head: [['Fecha', 'Hora', 'Tipo', 'Descripción', 'Monto']],
+                body: tableData,
+                theme: 'striped',
+                headStyles: { fillColor: [255, 204, 0], textColor: [0, 0, 0] }
+            });
+
+            doc.save("Reporte_Taxi.pdf");
+        }
+
+        actualizarUI();
+    </script>
+</body>
+</html>
